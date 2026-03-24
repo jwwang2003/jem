@@ -198,6 +198,25 @@ void SimpleModel::Draw(unsigned int shader_program) {
     glBindVertexArray(0);
 }
 
+void SimpleModel::GetBounds(glm::vec3& out_center, float& out_radius) const {
+    if (vertices.empty()) {
+        out_center = glm::vec3(0.0f);
+        out_radius = 1.0f;
+        return;
+    }
+
+    glm::vec3 min_point = vertices[0];
+    glm::vec3 max_point = vertices[0];
+
+    for (const auto& v : vertices) {
+        min_point = glm::min(min_point, v);
+        max_point = glm::max(max_point, v);
+    }
+
+    out_center = (min_point + max_point) * 0.5f;
+    out_radius = glm::length(max_point - min_point) * 0.5f;
+}
+
 // ==================== RayMarchRenderer Implementation ====================
 
 RayMarchRenderer::~RayMarchRenderer() {
@@ -213,8 +232,6 @@ void RayMarchRenderer::SetupQuad() {
          1.0f, -1.0f, 0.0f,  1.0f, 0.0f,
          1.0f,  1.0f, 0.0f,  1.0f, 1.0f,
     };
-
-    unsigned int indices[] = {0, 1, 2, 0, 2, 3};
 
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -522,7 +539,19 @@ bool SimpleObjViewer::LoadModel(const std::string& path) {
     camera->target = glm::vec3(0.0f);
     camera->distance = 20.0f;
 
+    CalculateModelBounds();
+
     return true;
+}
+
+void SimpleObjViewer::CalculateModelBounds() {
+    if (!model) {
+        model_center = glm::vec3(0.0f);
+        model_radius = 1.0f;
+        return;
+    }
+
+    model->GetBounds(model_center, model_radius);
 }
 
 void SimpleObjViewer::UpdateInput(GLFWwindow* window, float delta_time) {
@@ -618,23 +647,33 @@ void SimpleObjViewer::Update(GLFWwindow* window, float delta_time) {
 }
 
 void SimpleObjViewer::Draw(unsigned int shader_program) {
-    if (shader_program == 0) return;
+    if (use_ray_marching) {
+        // Ray marching mode
+        glm::mat4 view = camera->GetViewMatrix();
+        glm::mat4 proj = glm::perspective(glm::radians(camera->fov),
+                                          (float)window_width / (float)window_height, 0.1f, 100.0f);
+        
+        ray_marcher->Render(view, proj, model_center, model_radius);
+    } else {
+        // Traditional rasterization
+        if (shader_program == 0) return;
 
-    glUseProgram(shader_program);
+        glUseProgram(shader_program);
 
-    glm::mat4 view = camera->GetViewMatrix();
-    glm::mat4 proj = glm::perspective(glm::radians(camera->fov),
-                                      (float)window_width / (float)window_height, 0.1f, 100.0f);
+        glm::mat4 view = camera->GetViewMatrix();
+        glm::mat4 proj = glm::perspective(glm::radians(camera->fov),
+                                          (float)window_width / (float)window_height, 0.1f, 100.0f);
 
-    glUniformMatrix4fv(glGetUniformLocation(shader_program, "uView"), 1, GL_FALSE, glm::value_ptr(view));
-    glUniformMatrix4fv(glGetUniformLocation(shader_program, "uProj"), 1, GL_FALSE, glm::value_ptr(proj));
+        glUniformMatrix4fv(glGetUniformLocation(shader_program, "uView"), 1, GL_FALSE, glm::value_ptr(view));
+        glUniformMatrix4fv(glGetUniformLocation(shader_program, "uProj"), 1, GL_FALSE, glm::value_ptr(proj));
 
-    model->wireframe = show_wireframe;
-    if (model) {
-        model->Draw(shader_program);
+        model->wireframe = show_wireframe;
+        if (model) {
+            model->Draw(shader_program);
+        }
+
+        DrawCoordinateAxes();
     }
-
-    DrawCoordinateAxes();
 }
 
 void SimpleObjViewer::DrawUI() {
@@ -672,6 +711,18 @@ void SimpleObjViewer::DrawUI() {
             ImGui::SliderFloat("Sensitivity", &camera->sensitivity, 0.01f, 1.0f);
             ImGui::SliderFloat("FOV", &camera->fov, 10.0f, 90.0f);
             ImGui::SliderFloat("Distance", &camera->distance, 1.0f, 100.0f);
+        }
+
+        if (ImGui::CollapsingHeader("Ray Marching", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::Checkbox("Enable Ray Marching", &use_ray_marching);
+            ImGui::SliderFloat("Max Distance##RM", &ray_marcher->max_distance, 10.0f, 200.0f);
+            ImGui::SliderInt("Max Steps##RM", &ray_marcher->max_steps, 16, 256);
+            ImGui::SliderFloat("Surface Distance##RM", &ray_marcher->surface_distance, 0.0001f, 0.1f, "%.4f");
+            ImGui::SliderFloat("Step Size##RM", &ray_marcher->step_size, 0.1f, 2.0f);
+            
+            ImGui::Separator();
+            const char* modes[] = {"Solid", "Normal", "Distance", "Steps"};
+            ImGui::Combo("Render Mode##RM", &ray_marcher->render_mode, modes, 4);
         }
 
         if (model && ImGui::CollapsingHeader("Model Transform", ImGuiTreeNodeFlags_DefaultOpen)) {

@@ -120,6 +120,7 @@ class SimpleModel {
     bool LoadOBJ(const std::string& path);
     void UpdateGPU();
     void Draw(unsigned int shader_program);
+    void GetBounds(glm::vec3& out_center, float& out_radius) const;
 
   private:
     std::vector<glm::vec3> vertices;
