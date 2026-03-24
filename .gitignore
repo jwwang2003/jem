@@ -1,0 +1,41 @@
+# Build directories
+build/
+cmake-build-debug/
+cmake-build-release/
+out/
+bin/
+lib/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.o
+*.a
+*.so
+*.dylib
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.cmake
+
+# Generated files
+*.exe
+*.app
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test outputs
+*.png
+*.jpg
+output/
+
+# Submodules (optional, uncomment if needed)
+# third_party/
